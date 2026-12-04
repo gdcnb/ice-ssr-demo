@@ -1,12 +1,20 @@
-import HomeClient from './HomeClient';
+import Link from 'next/link';
 
-// 对应原 egg HTML 缓存规则：{ match: '/', ttl: 60s, staleWhileRevalidate: 5min }
-// Next.js 的 ISR 本身就是 stale-while-revalidate 语义：过期后先返回旧内容，
-// 后台重新生成，因此这里只需声明 revalidate 秒数。
-// 注意：route segment config 必须写在 Server Component 里，故页面拆成
-// 本文件（服务端，负责缓存策略）+ HomeClient（客户端，负责交互）。
-export const revalidate = 60;
+/** 首页：纯 Server Component，静态生成。入口指向商品列表。 */
+export default function HomePage() {
+  return (
+    <section className="hero">
+      <h1>DTC 商品详情页 · Next.js 面试演示</h1>
+      <p>仿 VITURE 独立站，五个知识点都有可运行代码：App Router + RSC 边界、Server Actions、Streaming、Hydration mismatch、ISR / 缓存策略。</p>
+      <Link href="/products" className="primary-link">进入商品列表 →</Link>
 
-export default function IndexPage() {
-  return <HomeClient />;
+      <div className="knowledge-grid">
+        <div><strong>① RSC 边界</strong><span>Server 取数 → Client 交互，props 可序列化</span></div>
+        <div><strong>② Server Actions</strong><span>form action + pending + revalidate</span></div>
+        <div><strong>③ Streaming</strong><span>Suspense 包裹 2 秒慢组件</span></div>
+        <div><strong>④ Hydration</strong><span>故意 mismatch 与修复版一键切换</span></div>
+        <div><strong>⑤ ISR</strong><span>revalidate=60 + generateStaticParams + 按需刷新</span></div>
+      </div>
+    </section>
+  );
 }

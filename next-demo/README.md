@@ -1,93 +1,57 @@
-# Next.js SSR 版本（next-demo）
+# VITURE Next.js 面试 Demo
 
-参考父目录 `ice-ssr-demo` 的 SSR 实现（webpack 双端构建 + egg 托管），这里用 **Next.js App Router** 实现等价功能，作为技术选型对照。
+仿 DTC 商品详情页的 mini 站点，覆盖五个知识点：**App Router + RSC 边界 / Server Actions / Streaming / Hydration mismatch / ISR**。全部本地 mock 数据，不接 Shopify，不写测试。
 
 ## 运行
 
 ```bash
-cd next-demo
+cd /Users/ray/workspace/ice-ssr-demo/next-demo
 npm install
-npm run build   # 等价于父项目的 pnpm build
-npm run start   # 生产服务，http://127.0.0.1:3000
-npm run dev     # 开发模式（ISR 缓存不生效）
+npm run dev
+# 打开 http://localhost:3000
 ```
 
-> 本项目的 `npm run build` 使用 `--turbopack`：当前沙箱环境下 Next 默认 webpack 构建器与文件系统的 shim 冲突会报错，Turbopack 构建正常。你本地两种都可以。
+构建校验：`npm run build`，产物用 `npm run start` 启动（生产模式下 Streaming / ISR 行为更明显）。
 
-## 与原 webpack + egg 版本的对照
+## 五个知识点在哪个文件
 
-| 功能 | 原版本（父目录） | Next.js 版本 |
-|---|---|---|
-| SSR 渲染 | webpack 编译 server bundle，egg 调用 `renderToHTML` 输出 HTML | App Router 默认 Server Component，框架内部完成 SSR |
-| 路由 | `src/routes.tsx` + egg 通配路由 | 文件系统路由 `app/page.tsx`、`app/home/page.tsx`、`app/ug/page.tsx` |
-| 按页拆 JS | `React.lazy` + `webpackChunkName` + preload | Next.js 天然按路由分包（构建产物表格里的 First Load JS） |
-| 按页拆 CSS | `MiniCssExtractPlugin` + 手动插入 `<link>` | CSS Modules 按路由自动拆分和加载 |
-| HTML 缓存 | 自研 `html-cache.js`（LRU + TTL + SWR + singleflight） | ISR：`export const revalidate`，天然 stale-while-revalidate |
-| 404 | `renderToHTML` 里 `matchRoutes` 判定 | `app/not-found.tsx` |
-| 静态资源 | egg-static 映射 `/js`、`/css` | `public/` 目录直接映射 |
-| Web 服务 | egg（`server/` 目录） | Next.js 内置服务，无需额外 node 服务 |
-
-## 按路由缓存配置
-
-与父项目 `server/config/config.default.js` 的 `htmlCache.rules` 一一对应：
-
-| 路由 | 原规则 | Next.js 实现 | 响应头 |
+| # | 知识点 | 核心文件 | 页面位置 |
 |---|---|---|---|
-| `/` | ttl 60s + SWR 5min | `app/page.tsx` → `revalidate = 60` | `s-maxage=60, stale-while-revalidate` |
-| `/home` | ttl 30s | `app/home/page.tsx` → `revalidate = 30` | `s-maxage=30, stale-while-revalidate` |
-| `/ug` | 无规则（BYPASS） | `app/ug/page.tsx` → `dynamic = 'force-dynamic'` | `no-store, must-revalidate` |
-| 404 | 不缓存 | 静态 not-found，无 revalidate | `no-store` |
+| ① | App Router + RSC 边界 | `app/product/[handle]/page.tsx`、`components/ProductInfo.server.tsx`、`components/ProductPurchase.client.tsx` | 详情页：商品主体（Server）→ 规格/加购（Client） |
+| ② | Server Actions | `app/actions.ts`、`components/ProductPurchase.client.tsx` | 详情页：选规格 → 加入购物车（pending + 结果 + revalidate） |
+| ③ | Streaming | `app/product/[handle]/page.tsx` 的 `<Suspense>`、`components/Reviews.server.tsx`、`**/loading.tsx` | 详情页：评价区延迟 2 秒出现 |
+| ④ | Hydration mismatch | `components/HydrationDemo.tsx` | 详情页底部：默认故意版，按钮切到修复版 |
+| ⑤ | ISR / 缓存 | `app/products/page.tsx`、`lib/data.ts`、`app/api/revalidate/route.ts`、`app/product/[handle]/page.tsx` | 列表页 `cachedAt` + 按需刷新 curl |
 
-响应头 `x-nextjs-cache: HIT` 可用来观察缓存命中（对应原版的 `x-html-cache`）。
+面试话术与排查思路见 [`docs/INTERVIEW-NOTES.md`](./docs/INTERVIEW-NOTES.md)。
 
-## 目录结构
+## 怎么验证
 
-```
-next-demo/
-├── app/
-│   ├── layout.tsx          # 根布局：html/body、全局 CSS、metadata
-│   ├── global.css          # 全局样式（对应 src/global.css）
-│   ├── page.tsx            # 首页 Server Component（revalidate = 60）
-│   ├── HomeClient.tsx      # 首页交互部分（useState，客户端组件）
-│   ├── index.module.css    # 首页样式
-│   ├── home/
-│   │   ├── page.tsx        # /home（revalidate = 30）
-│   │   └── index.module.css
-│   ├── ug/
-│   │   ├── page.tsx        # /ug（force-dynamic）
-│   │   └── index.module.css
-│   └── not-found.tsx       # 404 页面
-├── public/
-│   ├── logo.png
-│   └── favicon.ico
-├── next.config.js
-├── tsconfig.json
-└── package.json
+1. **RSC 边界**：`curl http://localhost:3000/product/viture-beast-xr-glasses` 里直接能看到商品标题（不是空壳）；打开 `ProductInfo.server.tsx` 里注释的错误示范会编译失败。
+2. **Server Action**：详情页选规格、改数量、点「加入购物车」→ 按钮变「加入中…」→ 显示成功与购物车件数。
+3. **Streaming**：刷新详情页，商品主体先出现，评价区约 2 秒后替换 fallback；`loading.tsx` 在路由切换时显示骨架。
+4. **Hydration mismatch**：详情页底部默认是故意制造的 mismatch，打开 DevTools Console 能看到 `Text content does not match server-rendered HTML`；点按钮切到修复版后刷新，报错消失。
+5. **ISR**：复制列表页的 `cachedAt`，执行下面的按需刷新，再刷新列表页，时间变化：
+
+```bash
+curl -X POST http://localhost:3000/api/revalidate \
+  -H 'Content-Type: application/json' \
+  -d '{"tag":"products","path":"/products","secret":"demo-secret"}'
 ```
 
-## 为什么首页拆成两个文件
+## 路由一览
 
-`export const revalidate` 这类路由段配置只能写在 **Server Component** 里，而首页有 `useState` 交互必须用 `'use client'`。所以：
+- `/` 首页入口
+- `/products` 商品列表（ISR，60 秒）
+- `/product/viture-beast-xr-glasses` 商品详情（预生成 + Suspense + Server Action + Hydration demo）
+- `/product/viture-luma-pro`、`/product/viture-pro-2` 其余 SKU
+- `/api/revalidate` 按需 ISR（POST，需 secret）
 
-- `app/page.tsx`（服务端）：声明缓存策略，渲染 `<HomeClient />`
-- `app/HomeClient.tsx`（客户端）：负责点赞按钮交互
+## 与 VITURE 真实技术栈的对应
 
-这与原版本「服务端静态渲染 + 客户端 hydrate 接管交互」的思路一致。
-
-## 验证结果
-
-`npm run build` 输出的路由表：
-
-```
-┌ ○ /          First Load JS 124 kB   Revalidate 1m
-├ ○ /_not-found                       -
-├ ○ /home                              Revalidate 30s
-└ ƒ /ug                                ƒ 动态渲染
-```
-
-生产模式实测（Chrome headless）：
-
-- 四个路由 SSR 内容正确（Hello ice.js 3 a / Home page / UG page / 404 Not Found）
-- 每个路由只加载全局 CSS + 自己的页面 CSS，样式颜色正确
-- React hydrate 正常，首页按钮点击 `👍🏻 2 → 👍🏻 3`
-- 缓存头：`/` 与 `/home` 为 `x-nextjs-cache: HIT` + `s-maxage`；`/ug` 与 404 为 `no-store`
+| 本 demo | 真实站点 |
+|---|---|
+| `lib/mock-data.ts` | Shopify Storefront API（GraphQL）取商品/变体/价格 |
+| `lib/cart.ts` + `app/actions.ts` | `cartCreate` / `cartLinesAdd`，返回 `checkoutUrl` 交回 Shopify 结账 |
+| `app/product/[handle]/page.tsx` | 自定义商品路由 `/product/[handle]` |
+| `lib/data.ts` 的 `unstable_cache` | `fetch(..., { next: { revalidate, tags } })` + CMS webhook revalidate |
