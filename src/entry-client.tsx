@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { BrowserRouter, useRoutes } from 'react-router-dom';
 import { hasClientRoute, prepareClientRoutes } from './routes-client';
+import { PageDataContext, readPageData } from './lib/page-data';
 
 /**
  * 开发环境 Fast Refresh：暴露一个由 egg SSE 触发的入口。
@@ -47,13 +48,18 @@ if (container) {
         return useRoutes(routes);
       }
 
+      // 直接复用服务端注入的数据，不在客户端重新请求——
+      // 否则首帧结构可能与 SSR HTML 不一致，触发 hydration mismatch。
+      const pageData = readPageData();
       hydrateRoot(
         container,
-        <BrowserRouter>
-          <Suspense fallback={null}>
-            <App />
-          </Suspense>
-        </BrowserRouter>
+        <PageDataContext.Provider value={pageData}>
+          <BrowserRouter>
+            <Suspense fallback={null}>
+              <App />
+            </Suspense>
+          </BrowserRouter>
+        </PageDataContext.Provider>
       );
     });
   }

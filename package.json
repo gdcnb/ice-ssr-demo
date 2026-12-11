@@ -39,7 +39,7 @@
     "build:watch": "webpack --watch",
     "dev": "node scripts/dev.js",
     "build:ice": "ice build",
-    "dev:ice": "ice start --speedup",
+    "dev:ice": "node scripts/dev-ice.js",
     "server": "egg-bin dev --baseDir=./server",
     "server:prod": "node server/server.js",
     "eslint": "eslint ./src --cache --ext .js,.jsx,.ts,.tsx",

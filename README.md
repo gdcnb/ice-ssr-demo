@@ -98,7 +98,15 @@ JS 和 CSS 都按页面拆分：浏览器首屏只下载 `main.js` + 当前页 `
 
 `src/pages/` 与 `src/components/` 是两套方案共用的页面源码；`entry-*.tsx`、`routes*.tsx`、`page-assets.ts`、`ice-link-shim.ts` 为 webpack 方案专用，`app.ts`、`document.tsx`、`typings.d.ts` 为 ice 方案专用，互不参与对方的构建。
 
-共用的导航组件统一写 `import { Link } from 'ice'`：`ice` 构建用其运行时虚拟模块（Link 由 `@ice/runtime` 从 react-router-dom re-export，和 ice 自己的 Router context 同源）；webpack 构建没有该虚拟模块，由 `resolve.alias` 把精确的 `ice` 映射到 `src/ice-link-shim.ts`（同样 re-export react-router-dom 的 Link，此时页面被 `BrowserRouter`/`StaticRouter` 包裹）。这样一份组件源码在两套方案里各用各的 Link，不需要在组件里写构建工具判断。若直接 `import { Link } from 'react-router-dom'`，ice 预渲染会因拿不到 Router context 而报 `Cannot destructure property 'basename'` 并降级成 CSR。
+共用的页面/导航组件统一写 `import { Link, useData, defineDataLoader } from 'ice'`：`ice` 构建用其运行时虚拟模块（Link / useData 由 `@ice/runtime` 从 react-router-dom re-export，dataLoader 由 ice 调度）；webpack 构建没有该虚拟模块，由 `resolve.alias` 把精确的 `ice` 映射到 `src/ice-link-shim.ts`（Link 复用 react-router-dom，useData 读 webpack 自己的 `PageDataContext`，defineDataLoader 仅作为可被忽略的空实现）。这样 `/ug` 这份页面源码不需要写构建工具判断。若直接 `import { Link } from 'react-router-dom'`，ice 预渲染会因拿不到 Router context 而报 `Cannot destructure property 'basename'` 并降级成 CSR。
+
+ice 方案启动方式：
+
+```bash
+pnpm dev:ice   # mock-page-data(7003) + ice dev server，浏览器访问 http://127.0.0.1:3000/ug
+```
+
+`dev:ice` 会先拉起 7003 数据服务；浏览器端同源 `/api/page-data` 由 `ice.config.mts` 的 proxy 转发到 7003，服务端 dataLoader 直连 7003。`pnpm build:ice` 生成的是 SSG 静态 HTML（不执行服务端 dataLoader），演示 SSR 数据预取请用 `dev:ice` 或 ice 的 SSR 产物服务。
 
 切换到 ice 方案需要把 `server/config/config.default.js` 的 `entry` 指回 `build/server/index.mjs` 并改用动态 `import()` 加载 ESM（egg 侧当前按 webpack 的 CJS 契约实现）。
 
@@ -106,7 +114,7 @@ JS 和 CSS 都按页面拆分：浏览器首屏只下载 `main.js` + 当前页 `
 
 缓存未命中时走 React 18 的 `renderToPipeableStream`，边渲染边把 HTML 发给浏览器，异步边界（`Suspense`）就绪前先送首屏 shell，就绪后继续推送内容并插入客户端接管脚本。
 
-**直接观察**：`/ug` 页面内置了一个演示用的 3 秒延迟边界（标题、导航、fallback 先到，3 秒后推送 `UG content`）。`curl -N http://127.0.0.1:7001/ug` 可看到分块到达，实测 **TTFB 约 3ms、完整响应约 3 秒**。该延迟只在流式渲染时生效：浏览器 hydrate、ice 构建、非流式 `renderToHTML` 均不延迟。不需要时删除 `src/pages/ug/index.tsx` 中的 `Suspense` 包裹与 `suspendForDelay()` 调用即可。
+**直接观察**：`/ug` 页面内置了一个演示用的 3 秒延迟边界（标题、导航、fallback 先到，3 秒后推送 `UG content`）。`curl -N http://127.0.0.1:7001/ug` 可看到分块到达，实测 **首字节约 200ms（页面数据请求）、完整响应约 3.2 秒（延迟边界回填）**；`pnpm dev:ice` 下访问 `http://127.0.0.1:3000/ug` 也是同样的分块节奏。该延迟只在流式 SSR 时生效：浏览器 hydrate、ice 的 SSG 构建、非流式 `renderToHTML` 均不延迟。不需要时删除 `src/pages/ug/index.tsx` 中的 `Suspense` 包裹与 `suspendForDelay()` 调用即可。
 
 开关在 `server/config/config.default.js` 的 `config.ssr.stream`（默认 `true`）。设为 `false` 则全程用非流式的 `renderToHTML`，`/ug` 的演示延迟也会自动失效。
 
@@ -125,6 +133,43 @@ JS 和 CSS 都按页面拆分：浏览器首屏只下载 `main.js` + 当前页 `
 - **降级**：`onShellError`（shell 阶段失败）回退到 `renderToString` 一次性输出完整文档；单个 Suspense 边界失败由 React 输出客户端重试脚本；流 `error` 时未发头则回 500，已发头则销毁连接。
 - **状态码与头**：必须在写流之前通过 `ctx.set` 设置（`x-html-cache` 等），因此 service 先返回 meta，controller 设完头再 pipe。
 - **并发合并的取舍**：非流式 MISS 用 singleflight 合并并发请求；流式下 Readable 只能消费一次、无法跨请求共享，因此流式 MISS 不合并，首个请求渲染完写入缓存后，后续请求即命中 HIT。
+
+## SSR 页面数据预取（对比 Next.js）
+
+`/ug` 的数据卡片来自一个**独立的数据服务**，SSR 在渲染前通过真实 HTTP 请求取数，再随首屏 HTML 下发。Next 把这件事藏在了框架里，这里三步都是显式的。两套构建工具共用 `src/pages/ug/index.tsx`，但注入机制各自走框架原生路径：
+
+| 步骤 | webpack + egg | icejs |
+|---|---|---|
+| 取数 | `src/server/page-data-loader.ts` → `fetchPageData()`，渲染前 `await` | 页面导出的 `defineDataLoader` → 同一个 `fetchPageData()`，SSR 时由 ice 调度 |
+| 注入 | `src/entry-server.tsx` 序列化到 `window.__SSR_DATA__` | ice 写入 `window.__ICE_APP_CONTEXT__.loaderData.ug.data` |
+| 读取 | `src/ice-link-shim.ts` 的 `useData()` 读 `PageDataContext` | ice 虚拟模块的 `useData()` 读 route loader data |
+
+```bash
+# webpack + egg
+curl -s http://127.0.0.1:7001/ug | grep -o 'window.__SSR_DATA__=[^<]*'
+# window.__SSR_DATA__={"page":"ug","title":"UG · 服务端预取数据",...,"fetchedAt":"..."}
+
+# ice dev（默认 3000 端口）
+curl -s http://127.0.0.1:3000/ug | grep -o 'loaderData[^}]*' | head -1
+# loaderData":{"ug":{"data":{"page":"ug","title":"UG · 服务端预取数据",...}}
+```
+
+`fetchPageData()` 在 `src/lib/page-data.ts`：服务端直连 `127.0.0.1:7003/api/page-data`，浏览器走同源 `/api/page-data`（ice dev proxy / 线上网关转发）。webpack 方案的浏览器不会调用它——数据随 HTML 注入，hydrate 时直接复用，避免首帧结构与 SSR HTML 不一致；ice 方案首屏也复用 loaderData，客户端导航到其他页再回来时由 ice 再次调用 loader。
+
+数据服务在 `server/lib/mock-page-data.js`（默认 7003；webpack 由 egg 在 `beforeStart` 拉起，ice 由 `scripts/dev-ice.js` 拉起），支持 `delay=` 模拟慢接口、`fail=1` 模拟失败；地址可用 `PAGE_DATA_URL` / `PAGE_DATA_PORT` 覆盖。取数失败时 SSR 降级为空数据、页面照常渲染。
+
+**和 Next.js 的对应**
+
+| webpack + egg SSR / ice | Next Pages Router | Next App Router |
+|---|---|---|
+| 渲染前 `await fetchPageData()` | `getServerSideProps` | Server Component 里 `await fetch()` |
+| `__SSR_DATA__` / `loaderData` | `__NEXT_DATA__` | RSC payload 中的序列化结果 |
+| `useData()` 读 Context / loader data | 页面 `props` | props 下传 |
+| 客户端复用注入数据 | 框架代劳 | RSC 代劳 |
+
+**关键时序差别**：预取发生在 React 渲染之前，数据请求会**阻塞 shell 到达**——这正是 `getServerSideProps` 的代价，200ms TTFB 就是证据。想让慢数据不阻塞首屏，要把它放进 `Suspense` 边界做成「动态洞」，像同页下方 3 秒延迟区那样随流回填（对应 App Router 的 RSC 流式 Suspense）。两种方式在 `/ug` 上同时存在，可直观对比。
+
+实测（两套方案一致）：`/ug` 首字节 0.21~0.23s / 完整 3.2s；其他页约 2ms（跳过取数）；浏览器对 7003 的请求数为 0（首屏无二次请求）。
 
 ## AI Agent Chat：Egg 代理 + fetch + ReadableStream 流式演示
 
@@ -301,11 +346,12 @@ curl -s http://127.0.0.1:7001/__cache/stats
 │   ├── css/
 │   └── server/index.mjs            # ice 的 SSR 渲染入口（ESM）
 ├── server                          # egg 服务端代码（与前端 src 分离）
-│   ├── app.js                      # 启动钩子：加载 SSR 渲染模块 + 拉起模拟 Agent
+│   ├── app.js                      # 启动钩子：加载 SSR 渲染模块 + 拉起两个模拟上游
 │   ├── server.js                   # 生产环境启动入口
 │   ├── lib/html-cache.js           # HTML 缓存实现
 │   ├── lib/chat-corpus.js          # chat 固定语料（代理与上游共用）
 │   ├── lib/mock-agent.js           # 独立模拟 Agent HTTP 服务（7002）
+│   ├── lib/mock-page-data.js       # 独立页面数据服务（7003，SSR 渲染前取数）
 │   ├── lib/chat-proxy.js           # turn 缓冲 / 断点回放 / 两侧断连恢复
 │   ├── config/config.default.js    # egg 配置（含 chatProxy.agentUrl）
 │   └── app
@@ -319,6 +365,8 @@ curl -s http://127.0.0.1:7001/__cache/stats
 │   ├── routes-client.tsx           # 客户端路由（lazy 分包 + CSS 按需插入）
 │   ├── routes.tsx                  # 服务端路由表
 │   ├── page-assets.ts              # 两端共用的 path→chunk 映射
+│   ├── lib/page-data.ts            # 页面数据的同构 Context / 注入与读取
+│   ├── server/page-data-loader.ts  # server-only：渲染前 fetch 数据服务 + 取数页面开关
 │   ├── lib/sse-chat.ts             # fetch + ReadableStream 消费 SSE 的封装
 │   ├── ice-link-shim.ts            # webpack 侧对 ice 虚拟模块的 Link 兼容层
 │   ├── ug-delay.ts                 # /ug 流式演示：3s 延迟开关（仅服务端流式生效）

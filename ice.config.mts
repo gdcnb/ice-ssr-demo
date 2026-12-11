@@ -10,6 +10,14 @@ export default defineConfig(() => ({
   },
   minify,
   ssr: true,
+  // ice 的页面 dataLoader 在浏览器端走同源 /api/page-data；
+  // dev 阶段由这里转发到独立的 mock-page-data（7003），线上由网关/反向代理承担。
+  proxy: {
+    '/api/page-data': {
+      target: 'http://127.0.0.1:7003',
+      changeOrigin: true,
+    },
+  },
   server: {
     onDemand: true,
     format: 'esm',

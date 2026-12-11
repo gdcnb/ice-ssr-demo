@@ -24,6 +24,10 @@ module.exports = appInfo => {
     // 流式响应开关：MISS / BYPASS 时用 renderToPipeableStream 边渲染边发送，
     // 缓存命中（HIT / STALE）仍直接发完整字符串。设为 false 则全程非流式。
     stream: true,
+    // 页面数据服务地址：SSR 渲染前通过 HTTP 取数，等价 getServerSideProps。
+    // 由 server/lib/mock-page-data.js 在 beforeStart 拉起（默认 7003）。
+    dataApiUrl: process.env.PAGE_DATA_URL
+      || `http://127.0.0.1:${Number(process.env.PAGE_DATA_PORT) || 7003}/api/page-data`,
   };
 
   // AI Agent 代理：egg 不直接生成内容，而是 fetch 独立的上游 Agent 服务。

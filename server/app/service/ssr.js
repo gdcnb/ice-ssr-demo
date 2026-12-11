@@ -71,13 +71,16 @@ module.exports = class SsrService extends Service {
    * 渲染器的 done Promise 在流结束时 resolve 出完整 HTML，此时写入缓存。
    * 状态码非 200（如 404）不写缓存，但仍以流的方式发送。
    */
-  doRenderStream(ctx, state, header, cacheTarget = null) {
+  async doRenderStream(ctx, state, header, cacheTarget = null) {
     const { app } = this;
     ctx.req.query = ctx.query;
-    const result = app.ssrRenderer.renderToStream(
+    // renderToStream 现在会先 await 页面数据，所以返回 Promise。
+    // 请求上下文在 await 期间仍然有效（响应还没写出）。
+    const result = await app.ssrRenderer.renderToStream(
       { req: ctx.req, url: `${ctx.path}${ctx.search || ''}`, query: ctx.query },
       {
         renderMode: app.config.ssr.renderMode,
+        dataApiUrl: app.config.ssr.dataApiUrl,
         devScript: app.devReload ? app.devReload.devScript : undefined,
       }
     );
@@ -139,7 +142,7 @@ module.exports = class SsrService extends Service {
     ctx.req.query = ctx.query;
     const response = await app.ssrRenderer.renderToHTML(
       { req: ctx.req, res: ctx.res },
-      { renderMode: app.config.ssr.renderMode }
+      { renderMode: app.config.ssr.renderMode, dataApiUrl: app.config.ssr.dataApiUrl }
     );
     return response || {};
   }
@@ -159,7 +162,7 @@ module.exports = class SsrService extends Service {
     const res = { setHeader() {}, getHeader() {}, end() {}, statusCode: 200 };
     const response = await app.ssrRenderer.renderToHTML(
       { req, res },
-      { renderMode: app.config.ssr.renderMode }
+      { renderMode: app.config.ssr.renderMode, dataApiUrl: app.config.ssr.dataApiUrl }
     );
     return response || {};
   }

@@ -4,6 +4,7 @@ const fs = require('fs');
 const HtmlCache = require('./lib/html-cache');
 const ChatProxy = require('./lib/chat-proxy');
 const mockAgent = require('./lib/mock-agent');
+const mockPageData = require('./lib/mock-page-data');
 
 /**
  * 加载 webpack 的 SSR 构建产物（dist/server/index.js，CommonJS）。
@@ -29,6 +30,10 @@ module.exports = app => {
     // 拉起独立的模拟 Agent HTTP 服务，egg 通过 fetch 代理它（真实网络边界）
     mockAgent.start(Number(process.env.AGENT_PORT) || 7002);
     app.coreLogger.info('[mock-agent] upstream ready: %s', app.config.chatProxy.agentUrl);
+
+    // 拉起独立的页面数据服务：SSR 渲染器在渲染前 fetch 它取数
+    mockPageData.start(Number(process.env.PAGE_DATA_PORT) || 7003);
+    app.coreLogger.info('[mock-page-data] upstream ready: %s', app.config.ssr.dataApiUrl);
 
     const { entry } = app.config.ssr;
     if (!fs.existsSync(entry)) {
