@@ -14,7 +14,7 @@ import { products, type Product } from './mock-data';
  *
  * demo 用本地 mock 数据，因此用 unstable_cache 表达同样的语义：
  * - revalidate: 60  → 最多缓存 60 秒（ISR）
- * - tags: ['products'] → 可被 revalidateTag('products') 精准失效
+ * - tags: ['products'] → 可被 revalidateTag('products', 'max') 精准失效（Next 16 必带第二参数）
  * cachedAt 用来在页面上直观看到缓存是否被刷新。
  */
 export const getProducts = unstable_cache(

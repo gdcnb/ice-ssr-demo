@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 340">
+  <rect width="520" height="340" fill="#f0f1f5"/>
+  <g transform="translate(70 90)">
+    <rect x="20" y="40" width="180" height="100" rx="30" fill="#15181f" stroke="#5b5bd6" stroke-width="6"/>
+    <rect x="240" y="40" width="180" height="100" rx="30" fill="#15181f" stroke="#5b5bd6" stroke-width="6"/>
+    <path d="M200 70 Q220 55 240 70" stroke="#5b5bd6" stroke-width="8" fill="none"/>
+    <path d="M20 60 L-10 45 M420 60 L450 45" stroke="#5b5bd6" stroke-width="10" stroke-linecap="round"/>
+    <rect x="35" y="55" width="150" height="70" rx="22" fill="#a29bfe" opacity=".4"/>
+    <rect x="255" y="55" width="150" height="70" rx="22" fill="#a29bfe" opacity=".4"/>
+  </g>
+  <text x="260" y="300" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#6b7280">VITURE Pro 2</text>
+</svg>

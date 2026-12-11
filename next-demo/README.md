@@ -1,6 +1,6 @@
 # VITURE Next.js 面试 Demo
 
-仿 DTC 商品详情页的 mini 站点，覆盖五个知识点：**App Router + RSC 边界 / Server Actions / Streaming / Hydration mismatch / ISR**。全部本地 mock 数据，不接 Shopify，不写测试。
+仿 DTC 商品详情页的 mini 站点，基于 **Next.js 16.5 + React 19.3**（App Router，dev / build 默认 Turbopack）。覆盖五个核心知识点：**App Router + RSC 边界 / Server Actions / Streaming / Hydration mismatch / ISR**，外加一个构建工具专题：**Turbopack**。全部本地 mock 数据，不接 Shopify，不写测试。
 
 ## 运行
 
@@ -11,7 +11,7 @@ npm run dev
 # 打开 http://localhost:3000
 ```
 
-构建校验：`npm run build`，产物用 `npm run start` 启动（生产模式下 Streaming / ISR 行为更明显）。
+构建校验：`npm run build`，产物用 `npm run start` 启动（生产模式下 Streaming / ISR 行为更明显）。Next 16 的 dev / build 默认走 Turbopack；**从 15 升级上来时先删掉旧 `.next` 再构建**，否则旧版缓存会让构建只输出 `/404` 且运行时全部 500。需要对照 webpack 时用 `npx next build --webpack`。
 
 ## 五个知识点在哪个文件
 
@@ -22,6 +22,7 @@ npm run dev
 | ③ | Streaming | `app/product/[handle]/page.tsx` 的 `<Suspense>`、`components/Reviews.server.tsx`、`**/loading.tsx` | 详情页：评价区延迟 2 秒出现 |
 | ④ | Hydration mismatch | `components/HydrationDemo.tsx` | 详情页底部：默认故意版，按钮切到修复版 |
 | ⑤ | ISR / 缓存 | `app/products/page.tsx`、`lib/data.ts`、`app/api/revalidate/route.ts`、`app/product/[handle]/page.tsx` | 列表页 `cachedAt` + 按需刷新 curl |
+| ⑥ | Turbopack（Next 16 默认） | `next.config.ts`、`package.json` | 无 flag 的 `npm run dev` / `npm run build` 即走 Turbopack |
 
 面试话术与排查思路见 [`docs/INTERVIEW-NOTES.md`](./docs/INTERVIEW-NOTES.md)。
 
@@ -54,4 +55,5 @@ curl -X POST http://localhost:3000/api/revalidate \
 | `lib/mock-data.ts` | Shopify Storefront API（GraphQL）取商品/变体/价格 |
 | `lib/cart.ts` + `app/actions.ts` | `cartCreate` / `cartLinesAdd`，返回 `checkoutUrl` 交回 Shopify 结账 |
 | `app/product/[handle]/page.tsx` | 自定义商品路由 `/product/[handle]` |
-| `lib/data.ts` 的 `unstable_cache` | `fetch(..., { next: { revalidate, tags } })` + CMS webhook revalidate |
+| `lib/data.ts` 的 `unstable_cache` | `fetch(..., { next: { revalidate, tags } })` 或 Next 16 的 `use cache` + `cacheTag`，CMS webhook 调 `revalidateTag(tag, 'max')` |
+| `next.config.ts` + `package.json` | Next 16 默认 Turbopack 构建，Vercel 上零配置增量构建 |

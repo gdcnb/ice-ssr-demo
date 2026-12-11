@@ -22,7 +22,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ revalidated: false, reason: 'invalid secret' }, { status: 401 });
   }
 
-  if (tag) revalidateTag(tag);
+  // Next 16: revalidateTag 需要第二个参数（cacheLife profile），'max' = 立即失效
+  if (tag) revalidateTag(tag, 'max');
   if (path) revalidatePath(path);
 
   return NextResponse.json({

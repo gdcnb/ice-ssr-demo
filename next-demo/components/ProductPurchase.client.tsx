@@ -78,7 +78,7 @@ export default function ProductPurchase({ handle, variants, currency, price }: P
         </p>
       ) : null}
 
-      <p className="hint">Server Action 提交后会 revalidateTag('products') 与 revalidatePath，列表页缓存随之失效。</p>
+      <p className="hint">Server Action 提交后会 revalidateTag('products', 'max') 与 revalidatePath，列表页缓存随之失效。</p>
     </form>
   );
 }

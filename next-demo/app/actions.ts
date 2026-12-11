@@ -38,9 +38,10 @@ export async function addToCart(
     addToCartStore(DEMO_CART_ID, { handle, variantId, quantity });
 
     // 写操作后主动失效缓存：
-    // - revalidateTag：让所有 tag 为 products 的 fetch / unstable_cache 下次重新取数
+    // - revalidateTag：Next 16 起必须带第二个参数（cacheLife profile）；'max' 表示立即过期，
+    //   让所有 tag 为 products 的 fetch / unstable_cache / use cache 下次重新取数
     // - revalidatePath：让商品页和列表页的路由缓存失效
-    revalidateTag('products');
+    revalidateTag('products', 'max');
     revalidatePath('/products');
     revalidatePath(`/product/${handle}`);
 
